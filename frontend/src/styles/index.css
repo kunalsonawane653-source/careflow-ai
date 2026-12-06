@@ -1,0 +1,58 @@
+/* Tailwind base, components, and utilities */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base layer customizations */
+@layer base {
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased;
+  }
+
+  /* Role color CSS variables for component usage */
+  :root {
+    --color-admin: oklch(0.25 0.02 185);
+    --color-doctor: oklch(0.3 0.04 140);
+    --color-receptionist: oklch(0.35 0.04 45);
+    --color-patient: oklch(0.4 0.03 200);
+  }
+}
+
+/* Component layer */
+@layer components {
+  .btn {
+    @apply px-4 py-2 rounded-md font-medium transition-colors;
+  }
+  .btn-primary {
+    @apply bg-admin text-white hover:bg-admin/90;
+  }
+  .btn-doctor {
+    @apply bg-doctor text-white hover:bg-doctor/90;
+  }
+  .btn-receptionist {
+    @apply bg-receptionist text-white hover:bg-receptionist/90;
+  }
+  .btn-patient {
+    @apply bg-patient text-white hover:bg-patient/90;
+  }
+  .btn-secondary {
+    @apply bg-gray-100 text-gray-700 hover:bg-gray-200;
+  }
+
+  /* Status badges */
+  .badge-pending {
+    @apply bg-state-pending text-state-pending-foreground;
+  }
+  .badge-confirmed {
+    @apply bg-state-confirmed text-state-confirmed-foreground;
+  }
+  .badge-completed {
+    @apply bg-state-completed text-state-completed-foreground;
+  }
+  .badge-cancelled {
+    @apply bg-state-cancelled text-state-cancelled-foreground;
+  }
+  .badge-overdue {
+    @apply bg-state-overdue text-state-overdue-foreground;
+  }
+}
