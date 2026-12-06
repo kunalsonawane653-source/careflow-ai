@@ -1,7 +1,10 @@
 package com.careflow.controller;
 
 import com.careflow.security.UserImpl;
+import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -32,6 +35,13 @@ public class AgentController {
 
     public AgentController(RestClient.Builder builder) {
         this.restClient = builder.build();
+    }
+
+    @PostConstruct
+    public void validateIntegrationToken() {
+        if (integrationToken.isBlank()) {
+            LoggerFactory.getLogger(AgentController.class).error("AI Service integration token is not configured. Agent chat functionality will be unavailable.");
+        }
     }
 
     @PostMapping("/chat")

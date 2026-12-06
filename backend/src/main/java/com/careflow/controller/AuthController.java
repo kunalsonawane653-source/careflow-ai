@@ -12,6 +12,8 @@ import com.careflow.repository.UserRepository;
 import com.careflow.security.JwtTokenProvider;
 import com.careflow.security.UserImpl;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -24,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,6 +55,14 @@ public class AuthController {
     @Autowired
     private UserDetailsService userDetailsService;
 
+    private static final Logger auditLogger = LoggerFactory.getLogger("AUDIT");
+
+    private void auditLog(String event, Map<String, Object> details) {
+        details.put("timestamp", System.currentTimeMillis());
+        details.put("event", event);
+        LoggerFactory.getLogger("AUDIT").info("AUDIT: {}", details);
+    }
+
     @PostMapping("/signin")
     public ResponseEntity<ApiResponse> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
 
@@ -64,6 +75,8 @@ public class AuthController {
         String refreshToken = tokenProvider.generateRefreshToken(authentication);
 
         UserImpl userDetails = (UserImpl) authentication.getPrincipal();
+
+        auditLog("USER_LOGIN", Map.of("username", loginRequest.username(), "userId", userDetails.getId(), "result", "SUCCESS"));
 
         JwtResponse jwtResponse = new JwtResponse(
                 token,
@@ -85,11 +98,13 @@ public class AuthController {
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse> registerUser(@Valid @RequestBody com.careflow.dto.SignupRequest signUpRequest) {
         if (userRepository.existsByUsername(signUpRequest.username())) {
+            auditLog("USER_REGISTRATION_FAILED", Map.of("username", signUpRequest.username(), "reason", "USERNAME_EXISTS"));
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Username is already taken!"));
         }
 
         if (userRepository.existsByEmail(signUpRequest.email())) {
+            auditLog("USER_REGISTRATION_FAILED", Map.of("email", signUpRequest.email(), "reason", "EMAIL_EXISTS"));
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Email is already in use!"));
         }
@@ -114,6 +129,8 @@ public class AuthController {
                 .patientNumber("PAT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase())
                 .build());
 
+        auditLog("USER_REGISTERED", Map.of("username", signUpRequest.username(), "userId", savedUser.getId()));
+
         return ResponseEntity.ok(ApiResponse.success("User registered successfully"));
     }
 
@@ -121,6 +138,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse> refreshToken(@RequestBody String refreshToken) {
         // Validate the refresh token
         if (!tokenProvider.validateToken(refreshToken)) {
+            auditLog("TOKEN_REFRESH_FAILED", Map.of("reason", "INVALID_TOKEN"));
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Invalid or expired refresh token"));
         }
@@ -129,6 +147,7 @@ public class AuthController {
 
         // Check if refresh token has been revoked
         if (tokenProvider.isRefreshTokenRevoked(refreshToken)) {
+            auditLog("TOKEN_REFRESH_FAILED", Map.of("username", username, "reason", "TOKEN_REVOKED"));
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Refresh token has been revoked"));
         }
@@ -144,6 +163,8 @@ public class AuthController {
 
         // Mark old refresh token as revoked
         tokenProvider.revokeRefreshToken(refreshToken);
+
+        auditLog("TOKEN_REFRESHED", Map.of("username", username, "result", "SUCCESS"));
 
         // Create response
         JwtResponse jwtResponse = new JwtResponse(
@@ -163,8 +184,11 @@ public class AuthController {
 
     @PostMapping("/signout")
     public ResponseEntity<ApiResponse> signOut() {
-        tokenProvider.revokeAllRefreshTokens(SecurityContextHolder.getContext().getAuthentication());
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String username = auth != null ? auth.getName() : "unknown";
+        tokenProvider.revokeAllRefreshTokens(auth);
         SecurityContextHolder.getContext().setAuthentication(null);
+        auditLog("USER_LOGOUT", Map.of("username", username, "result", "SUCCESS"));
         return ResponseEntity.ok(ApiResponse.success("User signed out successfully"));
     }
 
@@ -172,10 +196,12 @@ public class AuthController {
     public ResponseEntity<ApiResponse> getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {
+            auditLog("ME_ENDPOINT_ACCESS_FAILED", Map.of("reason", "NOT_AUTHENTICATED"));
             return ResponseEntity.status(401).body(ApiResponse.error("Not authenticated"));
         }
 
         UserImpl userDetails = (UserImpl) authentication.getPrincipal();
+        auditLog("ME_ENDPOINT_ACCESSED", Map.of("userId", userDetails.getId(), "username", userDetails.getUsername()));
         UserResponse userResponse = new UserResponse(
                 userDetails.getId(),
                 userDetails.getUsername(),

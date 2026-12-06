@@ -11,6 +11,10 @@ import org.slf4j.LoggerFactory;
 import java.security.Key;
 import java.util.Date;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.stream.Collectors;
+import io.jsonwebtoken.SignatureAlgorithm;
 
 @Component
 public class JwtTokenProvider {
@@ -81,20 +85,32 @@ public class JwtTokenProvider {
     }
 
     private static final Logger logger = LoggerFactory.getLogger(JwtTokenProvider.class);
+    private static final Logger auditLogger = LoggerFactory.getLogger("AUDIT");
+
+    private void auditLog(String event, Map<String, Object> details) {
+        details.put("timestamp", System.currentTimeMillis());
+        details.put("event", event);
+        auditLogger.info("AUDIT: {}", details);
+    }
 
     public boolean validateToken(String authToken) {
         try {
             Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
+            auditLog("TOKEN_VALIDATED", Map.of("result", "SUCCESS"));
             return true;
         } catch (MalformedJwtException ex) {
+            auditLog("TOKEN_VALIDATION_FAILED", Map.of("reason", "MALFORMED", "error", ex.getMessage()));
             logger.error("Invalid JWT token");
         } catch (ExpiredJwtException ex) {
+            auditLog("TOKEN_VALIDATION_FAILED", Map.of("reason", "EXPIRED", "error", ex.getMessage()));
             logger.error("Expired JWT token");
             // Also mark expired tokens as revoked
             revokeRefreshToken(authToken);
         } catch (UnsupportedJwtException ex) {
+            auditLog("TOKEN_VALIDATION_FAILED", Map.of("reason", "UNSUPPORTED", "error", ex.getMessage()));
             logger.error("Unsupported JWT token");
         } catch (IllegalArgumentException ex) {
+            auditLog("TOKEN_VALIDATION_FAILED", Map.of("reason", "INVALID_ARGUMENT", "error", ex.getMessage()));
             logger.error("JWT claims string is empty.");
         }
         return false;
@@ -106,11 +122,13 @@ public class JwtTokenProvider {
 
     public void revokeRefreshToken(String refreshToken) {
         revokedRefreshTokens.put(refreshToken, System.currentTimeMillis());
+        auditLog("TOKEN_REVOKED", Map.of("token", refreshToken.substring(0, Math.min(20, refreshToken.length())) + "..."));
     }
 
     public void revokeAllRefreshTokens(java.security.Principal principal) {
         // In a full implementation, would iterate over user's active refresh tokens
         // and revoke them. For now, this is a placeholder.
+        auditLog("ALL_TOKENS_REVOKED", Map.of("principal", principal != null ? principal.getName() : "unknown"));
     }
 
     public String rotateRefreshToken(String oldRefreshToken, String username) {
@@ -121,6 +139,8 @@ public class JwtTokenProvider {
         Authentication authentication = new UsernamePasswordAuthenticationToken(
             username, null, new java.util.ArrayList<>()
         );
-        return generateRefreshToken(authentication);
+        String newToken = generateRefreshToken(authentication);
+        auditLog("TOKEN_ROTATED", Map.of("username", username));
+        return newToken;
     }
 }
