@@ -22,6 +22,10 @@ healthcheckPath = "/health"
 healthcheckTimeout = 100
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 3
+# Use Docker for AI service since it has a proper Dockerfile
+[services.ai-service.build]
+builder = "DOCKERFILE"
+dockerfilePath = "ai-service/Dockerfile"
 
 [[services]]
 name = "postgres"
