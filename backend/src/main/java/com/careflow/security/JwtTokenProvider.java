@@ -7,6 +7,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.RedisTemplate;
 
 import java.security.Key;
 import java.util.Date;
@@ -15,6 +16,8 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 import io.jsonwebtoken.SignatureAlgorithm;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class JwtTokenProvider {
@@ -28,11 +31,27 @@ public class JwtTokenProvider {
     @Value("${jwt.refreshExpirationMs}")
     private long refreshExpirationTimeMs;
 
+    private final RedisTemplate<String, Object> redisTemplate;
+
+    private static final String REVOKED_TOKEN_PREFIX = "revoked:token:";
+    private static final String REVOKED_REFRESH_PREFIX = "revoked:refresh:";
+
+    public JwtTokenProvider(RedisTemplate<String, Object> redisTemplate) {
+        this.redisTemplate = redisTemplate;
+    }
+
+    @Value("${jwt.secret}")
+    private String secretKey;
+
+    @Value("${jwt.expirationMs}")
+    private long expirationTimeMs;
+
+    @Value("${jwt.refreshExpirationMs}")
+    private long refreshExpirationTimeMs;
+
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(secretKey.getBytes());
     }
-
-    private final ConcurrentHashMap<String, Long> revokedRefreshTokens = new ConcurrentHashMap<>();
 
     public String generateToken(Authentication authentication) {
         UserImpl userDetails = (UserImpl) authentication.getPrincipal();
@@ -117,12 +136,29 @@ public class JwtTokenProvider {
     }
 
     public boolean isRefreshTokenRevoked(String refreshToken) {
-        return revokedRefreshTokens.containsKey(refreshToken);
+        String key = REVOKED_REFRESH_PREFIX + hashToken(refreshToken);
+        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+    }
+
+    public boolean isAccessTokenRevoked(String accessToken) {
+        String key = REVOKED_TOKEN_PREFIX + hashToken(accessToken);
+        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
     }
 
     public void revokeRefreshToken(String refreshToken) {
-        revokedRefreshTokens.put(refreshToken, System.currentTimeMillis());
+        String key = REVOKED_REFRESH_PREFIX + hashToken(refreshToken);
+        long expiry = refreshExpirationTimeMs;
+        redisTemplate.opsForValue().set(REVOKED_REFRESH_PREFIX + hashToken(refreshToken),
+            System.currentTimeMillis(), Duration.ofMillis(refreshExpirationTimeMs));
         auditLog("TOKEN_REVOKED", Map.of("token", refreshToken.substring(0, Math.min(20, refreshToken.length())) + "..."));
+    }
+
+    public void revokeAccessToken(String accessToken) {
+        String key = REVOKED_TOKEN_PREFIX + hashToken(accessToken);
+        long expiry = expirationTimeMs;
+        redisTemplate.opsForValue().set(REVOKED_TOKEN_PREFIX + hashToken(accessToken),
+            System.currentTimeMillis(), Duration.ofMillis(expirationTimeMs));
+        auditLog("TOKEN_REVOKED", Map.of("token", accessToken.substring(0, Math.min(20, accessToken.length())) + "..."));
     }
 
     public void revokeAllRefreshTokens(java.security.Principal principal) {
@@ -142,5 +178,21 @@ public class JwtTokenProvider {
         String newToken = generateRefreshToken(authentication);
         auditLog("TOKEN_ROTATED", Map.of("username", username));
         return newToken;
+    }
+
+    private String hashToken(String token) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (Exception e) {
+            return String.valueOf(token.hashCode());
+        }
     }
 }

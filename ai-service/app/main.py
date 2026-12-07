@@ -3,7 +3,7 @@
 import os
 import logging
 import httpx
-from fastapi import FastAPI, HTTPException, Depends, Header, Request
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -231,7 +231,7 @@ async def predict_no_show(appointment: AppointmentData):
     tags=["AI Predictions"]
 )
 async def forecast_demand(
-    days_ahead: int = Field(default=7, ge=1, le=30)
+    days_ahead: int = Query(default=7, ge=1, le=30)
 ):
     """
     Forecast appointment demand
