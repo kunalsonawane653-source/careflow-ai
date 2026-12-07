@@ -19,5 +19,6 @@ export default defineConfig({
         global: 80,
       },
     },
+    exclude: ['**/tests/e2e/**', '**/playwright-report/**', '**/test-results/**', '**/node_modules/**'],
   },
 })
