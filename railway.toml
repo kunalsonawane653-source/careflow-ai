@@ -26,7 +26,6 @@ restartPolicyMaxRetries = 3
 [services.ai-service.build]
 builder = "DOCKERFILE"
 dockerfilePath = "ai-service/Dockerfile"
-# Explicitly set working directory
 workingDirectory = "ai-service"
 
 [[services]]
