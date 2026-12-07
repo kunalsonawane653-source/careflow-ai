@@ -3,6 +3,7 @@ package com.careflow.security;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
@@ -11,13 +12,10 @@ import org.springframework.data.redis.core.RedisTemplate;
 
 import java.security.Key;
 import java.util.Date;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
-import java.util.HashMap;
 import java.util.stream.Collectors;
 import io.jsonwebtoken.SignatureAlgorithm;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 
 @Component
 public class JwtTokenProvider {
@@ -39,15 +37,6 @@ public class JwtTokenProvider {
     public JwtTokenProvider(RedisTemplate<String, Object> redisTemplate) {
         this.redisTemplate = redisTemplate;
     }
-
-    @Value("${jwt.secret}")
-    private String secretKey;
-
-    @Value("${jwt.expirationMs}")
-    private long expirationTimeMs;
-
-    @Value("${jwt.refreshExpirationMs}")
-    private long refreshExpirationTimeMs;
 
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(secretKey.getBytes());

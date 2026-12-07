@@ -65,6 +65,9 @@ public class Invoice {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @OneToMany(mappedBy = "invoice", fetch = FetchType.LAZY)
+    private java.util.List<Payment> payments = new java.util.ArrayList<>();
+
     public enum Status {
         PENDING, PAID, OVERDUE, CANCELLED, REFUNDED
     }

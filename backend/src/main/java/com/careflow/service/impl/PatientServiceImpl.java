@@ -36,7 +36,7 @@ public class PatientServiceImpl implements PatientService {
     @Override
     public PatientResponse createPatient(PatientRequest request) {
         User user = User.builder()
-                .username(request.username())
+                .username(request.email()) // Use email as username since PatientRequest doesn't have username
                 .email(request.email())
                 .firstName(request.firstName())
                 .lastName(request.lastName())
@@ -65,14 +65,14 @@ public class PatientServiceImpl implements PatientService {
     public PatientResponse getPatientById(Long id) {
         Patient patient = patientRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Patient not found"));
-        return Patient.Response.from(patient);
+        return PatientResponse.from(patient);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PatientResponse> getAllPatients() {
         return patientRepository.findAll().stream()
-                .map(Patient.Response::from)
+                .map(PatientResponse::from)
                 .collect(Collectors.toList());
     }
 
@@ -81,7 +81,7 @@ public class PatientServiceImpl implements PatientService {
     public PatientResponse getPatientByNumber(String patientNumber) {
         Patient patient = patientRepository.findByPatientNumber(patientNumber)
                 .orElseThrow(() -> new RuntimeException("Patient not found"));
-        return Patient.Response.from(patient);
+        return PatientResponse.from(patient);
     }
 
     @Override
@@ -92,7 +92,7 @@ public class PatientServiceImpl implements PatientService {
             return patientRepository.findByPatientNumberContainingOrUserFirstNameContainingOrUserLastNameContaining(
                     keyword, keyword, keyword)
                     .stream()
-                    .map(Patient.Response::from)
+                    .map(PatientResponse::from)
                     .collect(Collectors.toList());
         }
         return List.of();
@@ -141,7 +141,7 @@ public class PatientServiceImpl implements PatientService {
         Patient patient = patientRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new RuntimeException("Patient profile not found"));
 
-        return Patient.Response.from(patient);
+        return PatientResponse.from(patient);
     }
 
     @Override

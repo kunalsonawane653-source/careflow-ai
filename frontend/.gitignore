@@ -1,1 +1,39 @@
+# Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Test coverage
+coverage/
+
+# Cache
+.cache/
+*.tsbuildinfo
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+
+# Playwright
+playwright-report/
+test-results/
+playwright-results.json
+
+# Vercel
 .vercel

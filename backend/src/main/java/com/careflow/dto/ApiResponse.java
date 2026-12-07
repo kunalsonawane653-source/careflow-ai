@@ -19,4 +19,8 @@ public record ApiResponse(
     public static ApiResponse error(String message) {
         return new ApiResponse(false, message, null, LocalDateTime.now());
     }
+
+    public static ApiResponse fail(String message) {
+        return new ApiResponse(false, message, null, LocalDateTime.now());
+    }
 }

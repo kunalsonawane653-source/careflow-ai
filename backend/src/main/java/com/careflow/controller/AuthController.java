@@ -3,6 +3,7 @@ package com.careflow.controller;
 import com.careflow.dto.JwtResponse;
 import com.careflow.dto.LoginRequest;
 import com.careflow.dto.ApiResponse;
+import com.careflow.dto.UserResponse;
 import com.careflow.entity.Role;
 import com.careflow.entity.User;
 import com.careflow.entity.Patient;

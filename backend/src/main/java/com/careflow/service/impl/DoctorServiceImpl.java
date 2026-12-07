@@ -187,7 +187,7 @@ public class DoctorServiceImpl implements DoctorService {
 
             // Check if doctor has availability for this day of week
             List<DoctorAvailability> dayAvailabilities = availabilities.stream()
-                    .filter(a -> a.getDayOfWeek() == dayOfWeek.getValue() && a.isAvailable())
+                    .filter(a -> a.getDayOfWeek() == dayOfWeek.getValue() && Boolean.TRUE.equals(a.getIsAvailable()))
                     .collect(Collectors.toList());
 
             if (dayAvailabilities.isEmpty()) {

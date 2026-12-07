@@ -12,7 +12,7 @@ import java.util.Set;
 @Entity
 @Table(name = "users", indexes = {@Index(name = "idx_user_username", columnList = "username"), @Index(name = "idx_user_email", columnList = "email")})
 @Getter
-@Setter(AccessLevel.PROTECTED)
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

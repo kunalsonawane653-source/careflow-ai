@@ -1,2 +1,49 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+.env.production
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Build outputs
+dist/
+build/
+*.o
+*.exe
+
+# Test coverage
+coverage/
+
+# Cache
+.cache/
+*.tsbuildinfo
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+
+# Vercel
 .vercel
-.env*
+
+# Dependency directories
+node_modules/
+vendor/
+
+# IDE specific
+*.iml
+*.iws
+*.ipr
