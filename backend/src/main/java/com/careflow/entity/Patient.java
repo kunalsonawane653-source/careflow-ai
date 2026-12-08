@@ -46,6 +46,9 @@ public class Patient {
     @Column(name = "blood_group", length = 10)
     private String bloodGroup;
 
+    @Builder.Default
+    private Boolean isActive = true;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

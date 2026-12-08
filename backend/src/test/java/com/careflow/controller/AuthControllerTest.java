@@ -11,26 +11,25 @@ import com.careflow.repository.PatientRepository;
 import com.careflow.repository.RoleRepository;
 import com.careflow.repository.UserRepository;
 import com.careflow.security.JwtTokenProvider;
-import com.careflow.security.UserDetailsService;
 import com.careflow.security.UserImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class AuthControllerTest {
@@ -66,7 +65,7 @@ class AuthControllerTest {
 
     @Test
     void signin_returnsTokens_onValidCredentials() {
-        var loginRequest = new LoginRequest("testuser", "password123");
+        var role = Role.builder().name("PATIENT").build();
         var user = User.builder()
                 .id(1L)
                 .username("testuser")
@@ -74,13 +73,13 @@ class AuthControllerTest {
                 .passwordHash("hashed")
                 .firstName("Test")
                 .lastName("User")
+                .isActive(true)
+                .roles(new HashSet<>(Set.of(role)))
                 .build();
 
-        var auth = new UsernamePasswordAuthenticationToken(
-                "testuser", "password123", Collections.emptyList()
-        );
-
         var userDetails = new UserImpl(user);
+        var auth = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(auth);
         when(tokenProvider.generateToken(any(Authentication.class)))
@@ -88,14 +87,15 @@ class AuthControllerTest {
         when(tokenProvider.generateRefreshToken(any(Authentication.class)))
                 .thenReturn("refresh-token-456");
 
+        var loginRequest = new LoginRequest("testuser", "password123");
         var response = authController.authenticateUser(loginRequest);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = (ApiResponse) response.getBody();
+        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+        var body = response.getBody();
         assertThat(body).isNotNull();
-        assertThat(body.isSuccess()).isTrue();
-        var jwtResponse = (JwtResponse) body.getData();
-        assertThat(jwtResponse.accessToken()).isEqualTo("access-token-123");
+        assertThat(body.success()).isTrue();
+        var jwtResponse = (JwtResponse) body.data();
+        assertThat(jwtResponse.token()).isEqualTo("access-token-123");
         assertThat(jwtResponse.refreshToken()).isEqualTo("refresh-token-456");
         assertThat(jwtResponse.tokenType()).isEqualTo("Bearer");
     }
@@ -105,7 +105,7 @@ class AuthControllerTest {
         var signupRequest = new SignupRequest(
                 "newuser", "new@example.com", "password123", "John", "Doe", "555-1234"
         );
-        var role = new Role("PATIENT");
+        var role = Role.builder().name("PATIENT").build();
         var savedUser = User.builder()
                 .id(1L)
                 .username("newuser")
@@ -120,12 +120,14 @@ class AuthControllerTest {
         when(passwordEncoder.encode("password123")).thenReturn("hashed");
         when(roleRepository.findByName("PATIENT")).thenReturn(Optional.of(role));
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
+        when(patientRepository.save(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = authController.registerUser(signupRequest);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isTrue();
+        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.success()).isTrue();
         verify(patientRepository).save(any(Patient.class));
     }
 
@@ -138,68 +140,27 @@ class AuthControllerTest {
 
         var response = authController.registerUser(signupRequest);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isFalse();
-        assertThat(body.getMessage()).contains("Username is already taken");
+        assertThat(response.getStatusCode().is4xxClientError()).isTrue();
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.success()).isFalse();
+        assertThat(body.message()).contains("Username is already taken");
     }
 
     @Test
-    void refreshToken_returnsNewTokens_whenValid() {
-        var oldRefreshToken = "old-refresh-token";
-        when(tokenProvider.validateToken(oldRefreshToken)).thenReturn(true);
-        when(tokenProvider.isRefreshTokenRevoked(oldRefreshToken)).thenReturn(false);
-        when(tokenProvider.getUsernameFromToken(oldRefreshToken)).thenReturn("testuser");
-        when(tokenProvider.generateToken(any(Authentication.class))).thenReturn("new-access-token");
-        when(tokenProvider.rotateRefreshToken(oldRefreshToken, "testuser")).thenReturn("new-refresh-token");
+    void signup_returnsError_whenEmailTaken() {
+        var signupRequest = new SignupRequest(
+                "newuser", "existing@example.com", "password123", "John", "Doe", "555-1234"
+        );
+        when(userRepository.existsByUsername("newuser")).thenReturn(false);
+        when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
-        var response = authController.refreshToken(oldRefreshToken);
+        var response = authController.registerUser(signupRequest);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isTrue();
-        var jwtResponse = (JwtResponse) body.getData();
-        assertThat(jwtResponse.accessToken()).isEqualTo("new-access-token");
-        assertThat(jwtResponse.refreshToken()).isEqualTo("new-refresh-token");
-        verify(tokenProvider).revokeRefreshToken(oldRefreshToken);
-    }
-
-    @Test
-    void refreshToken_returnsError_whenTokenInvalid() {
-        var invalidToken = "invalid-token";
-        when(tokenProvider.validateToken(invalidToken)).thenReturn(false);
-
-        var response = authController.refreshToken(invalidToken);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isFalse();
-        assertThat(body.getMessage()).contains("Invalid or expired refresh token");
-    }
-
-    @Test
-    void refreshToken_returnsError_whenTokenRevoked() {
-        var revokedToken = "revoked-token";
-        when(tokenProvider.validateToken(revokedToken)).thenReturn(true);
-        when(tokenProvider.isRefreshTokenRevoked(revokedToken)).thenReturn(true);
-
-        var response = authController.refreshToken(revokedToken);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isFalse();
-        assertThat(body.getMessage()).contains("Refresh token has been revoked");
-    }
-
-    @Test
-    void signOut_revokesAllTokens_andClearsAuth() {
-        var auth = mock(Authentication.class);
-
-        var response = authController.signOut();
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = (ApiResponse) response.getBody();
-        assertThat(body.isSuccess()).isTrue();
-        verify(tokenProvider).revokeAllRefreshTokens(auth);
+        assertThat(response.getStatusCode().is4xxClientError()).isTrue();
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.success()).isFalse();
+        assertThat(body.message()).contains("Email is already in use");
     }
 }

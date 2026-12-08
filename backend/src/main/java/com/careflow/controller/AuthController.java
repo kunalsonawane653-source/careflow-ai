@@ -59,9 +59,10 @@ public class AuthController {
     private static final Logger auditLogger = LoggerFactory.getLogger("AUDIT");
 
     private void auditLog(String event, Map<String, Object> details) {
-        details.put("timestamp", System.currentTimeMillis());
-        details.put("event", event);
-        LoggerFactory.getLogger("AUDIT").info("AUDIT: {}", details);
+        var mutableDetails = new java.util.HashMap<>(details);
+        mutableDetails.put("timestamp", System.currentTimeMillis());
+        mutableDetails.put("event", event);
+        LoggerFactory.getLogger("AUDIT").info("AUDIT: {}", mutableDetails);
     }
 
     @PostMapping("/signin")
