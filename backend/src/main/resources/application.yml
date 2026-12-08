@@ -38,24 +38,43 @@ spring:
         max-idle: 10
         min-idle: 5
 
-# Bucket4j Rate Limiting Configuration
-bucket4j:
-  filters:
-    auth-filter:
-      url: /api/v1/auth/**
-      filter-methods: POST
-      bucket:
-        capacity: 10
-        refill-greedy: true
-        refill-interval: 1
-        refill-interval-unit: MINUTES
-        refill-tokens: 10
+# Resilience4j Rate Limiting Configuration
+resilience4j:
+  ratelimiter:
+    instances:
+      auth-api:
+        limit-for-period: 10
+        limit-refresh-period: 1m
+        timeout-duration: 0s
+        register-health-indicator: true
+
+# Account Lockout Configuration
+security:
+  account-lockout:
+    enabled: true
+    max-attempts: 5
+    base-lockout-minutes: 15
+  # BCrypt password hashing cost (configurable via env var)
+  # Default 12 for production, can use 4 for testing
+  bcrypt:
+    cost: ${SECURITY_BCRYPT_COST:12}
+
+# Request Size Limits (multipart/file upload)
+spring:
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${SPRING_MULTIPART_MAX_FILE_SIZE:10MB}
+      max-request-size: ${SPRING_MULTIPART_MAX_REQUEST_SIZE:10MB}
 
 jwt:
   # secret must be set via JWT_SECRET env var - no default (will fail fast if missing)
   secret: ${JWT_SECRET}
-  expirationMs: 86400000
-  refreshExpirationMs: 172800000
+  # Token expiration times (configurable via env vars with defaults)
+  # Access token: default 24h (86400000 ms)
+  expirationMs: ${JWT_EXPIRATION_MS:86400000}
+  # Refresh token: default 48h (172800000 ms) - must be > access token expiry
+  refreshExpirationMs: ${JWT_REFRESH_EXPIRATION_MS:172800000}
 
 ai-service:
   base-url: ${AI_SERVICE_BASE_URL:http://localhost:8000}

@@ -12,12 +12,15 @@ import com.careflow.repository.RoleRepository;
 import com.careflow.repository.UserRepository;
 import com.careflow.security.JwtTokenProvider;
 import com.careflow.security.UserImpl;
+import com.careflow.security.FailedLoginTracker;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -56,6 +59,9 @@ public class AuthController {
     @Autowired
     private UserDetailsService userDetailsService;
 
+    @Autowired
+    private FailedLoginTracker failedLoginTracker;
+
     private static final Logger auditLogger = LoggerFactory.getLogger("AUDIT");
 
     private void auditLog(String event, Map<String, Object> details) {
@@ -66,35 +72,86 @@ public class AuthController {
     }
 
     @PostMapping("/signin")
-    public ResponseEntity<ApiResponse> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
+    public ResponseEntity<ApiResponse> authenticateUser(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request) {
+        String username = loginRequest.username();
+        String clientIp = getClientIp(request);
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(loginRequest.username(), loginRequest.password()));
+        // Check if account is locked
+        if (failedLoginTracker.isLocked(username)) {
+            long remainingSeconds = failedLoginTracker.getRemainingLockoutSeconds(username);
+            auditLog("USER_LOGIN_FAILED", Map.of(
+                    "username", username,
+                    "reason", "ACCOUNT_LOCKED",
+                    "lockoutRemainingSeconds", remainingSeconds
+            ));
+            return ResponseEntity.status(423) // 423 Locked
+                    .body(ApiResponse.error("Account temporarily locked due to multiple failed attempts. Try again in " + remainingSeconds + " seconds."));
+        }
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(username, loginRequest.password()));
 
-        String token = tokenProvider.generateToken(authentication);
-        String refreshToken = tokenProvider.generateRefreshToken(authentication);
+            SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        UserImpl userDetails = (UserImpl) authentication.getPrincipal();
+            String token = tokenProvider.generateToken(authentication);
+            String refreshToken = tokenProvider.generateRefreshToken(authentication);
 
-        auditLog("USER_LOGIN", Map.of("username", loginRequest.username(), "userId", userDetails.getId(), "result", "SUCCESS"));
+            UserImpl userDetails = (UserImpl) authentication.getPrincipal();
 
-        JwtResponse jwtResponse = new JwtResponse(
-                token,
-                refreshToken,
-                "Bearer",
-                userDetails.getId(),
-                userDetails.getUsername(),
-                userDetails.getEmail(),
-                userDetails.getFirstName(),
-                userDetails.getLastName(),
-                userDetails.getAuthorities().stream()
-                        .map(auth -> auth.getAuthority())
-                        .toList()
-        );
+            // Record successful login - reset failed attempts
+            failedLoginTracker.recordSuccess(username);
 
-        return ResponseEntity.ok(ApiResponse.success("User authenticated successfully", jwtResponse));
+            auditLog("USER_LOGIN", Map.of("username", username, "userId", userDetails.getId(), "result", "SUCCESS"));
+
+            JwtResponse jwtResponse = new JwtResponse(
+                    token,
+                    refreshToken,
+                    "Bearer",
+                    userDetails.getId(),
+                    userDetails.getUsername(),
+                    userDetails.getEmail(),
+                    userDetails.getFirstName(),
+                    userDetails.getLastName(),
+                    userDetails.getAuthorities().stream()
+                            .map(auth -> auth.getAuthority())
+                            .toList()
+            );
+
+            return ResponseEntity.ok(ApiResponse.success("User authenticated successfully", jwtResponse));
+
+        } catch (BadCredentialsException e) {
+            // Record failed login attempt
+            failedLoginTracker.recordFailure(username, clientIp);
+            int attempts = failedLoginTracker.getFailedAttempts(username);
+
+            auditLog("USER_LOGIN_FAILED", Map.of(
+                    "username", username,
+                    "reason", "BAD_CREDENTIALS",
+                    "failedAttempts", attempts
+            ));
+
+            if (failedLoginTracker.isLocked(username)) {
+                long remainingSeconds = failedLoginTracker.getRemainingLockoutSeconds(username);
+                return ResponseEntity.status(423)
+                        .body(ApiResponse.error("Account temporarily locked due to multiple failed attempts. Try again in " + remainingSeconds + " seconds."));
+            }
+
+            return ResponseEntity.status(401)
+                    .body(ApiResponse.error("Invalid username or password. Attempts remaining: " + (5 - attempts)));
+        }
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String xForwardedFor = request.getHeader("X-Forwarded-For");
+        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
+            return xForwardedFor.split(",")[0].trim();
+        }
+        String xRealIp = request.getHeader("X-Real-IP");
+        if (xRealIp != null && !xRealIp.isEmpty()) {
+            return xRealIp;
+        }
+        return request.getRemoteAddr();
     }
 
     @PostMapping("/signup")
@@ -162,9 +219,6 @@ public class AuthController {
         // Generate new access token
         String newAccessToken = tokenProvider.generateToken(authentication);
         String newRefreshToken = tokenProvider.rotateRefreshToken(refreshToken, username);
-
-        // Mark old refresh token as revoked
-        tokenProvider.revokeRefreshToken(refreshToken);
 
         auditLog("TOKEN_REFRESHED", Map.of("username", username, "result", "SUCCESS"));
 
