@@ -1,4 +1,4 @@
-# CareFlow AI - Intelligent Healthcare & Hospital Management System
+# Nevora HospticalOS - Intelligent Healthcare & Hospital Management System
 
 AI-Powered Healthcare Platform for Hospital Administration, Doctor Management, Patient Care, and Operational Analytics.
 
